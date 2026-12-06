@@ -30,5 +30,5 @@
     {env, []},
     {modules, []},
     {licenses, ["Apache-2.0"]},
-    {links, [{"GitHub", "https://github.com/erlang-notifier/erlang-notifier"}]}
+    {links, [{"GitHub", "https://github.com/jaspreet-android/erlang-notifier"}]}
 ]}.
