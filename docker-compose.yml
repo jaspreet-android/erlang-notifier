@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Full local stack: notifier + PostgreSQL (token store) + RabbitMQ.
+#   cp .env.example .env    # add your FCM / APNs credentials
+#   mkdir -p secrets        # put service-account.json and AuthKey.p8 here
+#   docker compose up --build
+services:
+  notifier:
+    build: .
+    env_file: .env
+    environment:
+      TOKEN_STORE: postgres
+      POSTGRES_HOST: postgres
+      AMQP_ENABLED: "true"
+      AMQP_HOST: rabbitmq
+    ports: ["8080:8080"]
+    volumes:
+      - ./secrets:/run/secrets:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: notifier
+      POSTGRES_PASSWORD: notifier
+      POSTGRES_DB: notifier
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notifier"]
+      interval: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    ports: ["5672:5672", "15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 10

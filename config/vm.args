@@ -1,0 +1,6 @@
+-sname erlang_notifier
+## Override in production, e.g. via RELX_COOKIE or a mounted vm.args.
+-setcookie erlang_notifier_cookie
++K true
++A 10
++Q 65536

@@ -1,0 +1,6 @@
+_build
+.git
+.env
+secrets
+*.p8
+*service-account*.json

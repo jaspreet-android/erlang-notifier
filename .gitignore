@@ -1,0 +1,23 @@
+_build/
+.rebar3/
+rebar3.crashdump
+erl_crash.dump
+*.beam
+log/
+logs/
+doc/
+
+.env
+*.env.local
+
+# Credentials: never commit these.
+*.p8
+*service-account*.json
+*firebase-adminsdk*.json
+secrets/
+
+.idea/
+.vscode/
+*.iml
+*.swp
+.DS_Store

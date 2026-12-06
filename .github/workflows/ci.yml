@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        otp: ["26", "27", "28"]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: notifier
+          POSTGRES_PASSWORD: notifier
+          POSTGRES_DB: notifier
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U notifier" --health-interval 5s --health-retries 10
+      rabbitmq:
+        image: rabbitmq:4
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping" --health-interval 10s --health-retries 10
+    env:
+      POSTGRES_PASSWORD: notifier
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ matrix.otp }}
+          rebar3-version: "3.24"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/rebar3
+            _build
+          key: ${{ runner.os }}-otp${{ matrix.otp }}-${{ hashFiles('rebar.lock') }}
+      - run: rebar3 compile
+      - run: rebar3 fmt --check
+      - run: rebar3 xref
+      - run: rebar3 dialyzer
+      - run: rebar3 eunit
+      - run: rebar3 ct --cover
+      - run: rebar3 cover --verbose
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ct-logs-otp${{ matrix.otp }}
+          path: _build/test/logs
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t erlang-notifier .
