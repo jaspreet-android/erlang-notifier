@@ -1,4 +1,4 @@
-.PHONY: all compile test test-all eunit ct check fmt dialyzer xref rel docker up down shell clean
+.PHONY: all compile test test-all eunit ct check fmt fmt-check dialyzer xref rel docker up down shell clean
 
 all: compile
 
@@ -19,12 +19,14 @@ eunit:
 ct:
 	rebar3 ct --cover
 
-## Everything CI runs
-check: compile xref dialyzer test
-	rebar3 fmt --check
+## Everything CI runs (needs Docker for the integration tests)
+check: fmt-check compile xref dialyzer test-all
 
 fmt:
 	rebar3 fmt
+
+fmt-check:
+	rebar3 fmt --check
 
 dialyzer:
 	rebar3 dialyzer

@@ -4,14 +4,15 @@ Thanks for helping! Bug reports, docs fixes and pull requests are welcome.
 
 ## Development setup
 
-Requirements: Erlang/OTP 28+ and rebar3. Docker is optional, for the
-integration tests.
+Requirements: Erlang/OTP 28+ and rebar3. Docker is needed for the
+integration tests (`make test-all`, `make check`).
 
 ```bash
 make compile
 make up          # optional: PostgreSQL + RabbitMQ for the integration suite
-make check       # fmt check, xref, dialyzer, eunit, common test
+make test        # eunit + common test; integration groups skip without services
 make test-all    # starts PostgreSQL + RabbitMQ, runs all tests, stops them
+make check       # what CI runs: fmt check, xref, dialyzer, then make test-all
 ```
 
 The `notifier_api_SUITE` runs without any external service. The
