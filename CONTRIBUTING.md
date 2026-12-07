@@ -11,6 +11,7 @@ integration tests.
 make compile
 make up          # optional: PostgreSQL + RabbitMQ for the integration suite
 make check       # fmt check, xref, dialyzer, eunit, common test
+make test-all    # starts PostgreSQL + RabbitMQ, runs all tests, stops them
 ```
 
 The `notifier_api_SUITE` runs without any external service. The
