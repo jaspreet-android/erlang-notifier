@@ -35,8 +35,18 @@ groups() ->
 
 init_per_group(postgres, Config) ->
     case reachable(env("POSTGRES_HOST", "localhost"), list_to_integer(env("POSTGRES_PORT", "5432"))) of
-        false -> {skip, postgres_not_reachable};
-        true -> boot([{"TOKEN_STORE", "postgres"}, {"AMQP_ENABLED", "false"}], Config)
+        false ->
+            {skip, postgres_not_reachable};
+        true ->
+            %% Default to the docker-compose.yml credentials; POSTGRES_* env vars still win.
+            boot(
+                [
+                    {"TOKEN_STORE", "postgres"},
+                    {"AMQP_ENABLED", "false"},
+                    {"POSTGRES_PASSWORD", env("POSTGRES_PASSWORD", "notifier")}
+                ],
+                Config
+            )
     end;
 init_per_group(amqp, Config) ->
     case reachable(env("AMQP_HOST", "localhost"), list_to_integer(env("AMQP_PORT", "5672"))) of
