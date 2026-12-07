@@ -6,6 +6,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-07
+
 ### Changed
 - Swagger UI: `POST /v1/events` offers three examples (visible notification, silent data,
   incoming call) that address devices by token, and documents the `409` response.

@@ -1,7 +1,7 @@
 %% SPDX-License-Identifier: Apache-2.0
 {application, erlang_notifier, [
     {description, "Push gateway: REST / RabbitMQ events to FCM and APNs VoIP pushes"},
-    {vsn, "0.2.0"},
+    {vsn, "0.2.1"},
     {registered, [erlang_notifier_sup]},
     {mod, {erlang_notifier_app, []}},
     {applications, [
