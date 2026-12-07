@@ -6,6 +6,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Swagger UI: `POST /v1/events` offers three examples (visible notification, silent data,
+  incoming call) that address devices by token, and documents the `409` response.
+- README: API docs (Swagger UI) section with its URL, three curl examples, and
+  `apns_topic` documented as the bundle ID without `.voip`.
+
 ## [0.2.0] - 2026-12-07
 
 ### Changed

@@ -31,8 +31,8 @@ address `user_id`s instead of handling tokens.
   `not_configured` instead of crashing the service.
 - RabbitMQ consumer that reconnects with backoff and dead-letters invalid
   messages (`basic.reject`, no requeue).
-- `/health`, Prometheus `/metrics`, logfmt structured logs, and an OpenAPI UI
-  at `/api-docs`.
+- `/health`, Prometheus `/metrics`, logfmt structured logs, and a Swagger UI
+  at [`/api-docs`](#api-docs-swagger-ui).
 
 ## Quick start
 
@@ -112,15 +112,72 @@ export $(grep -v '^#' .env | xargs)
 rebar3 shell
 ```
 
-Send a notification over HTTP:
+### API docs (Swagger UI)
+
+Once the service is running, open **<http://localhost:8080/api-docs>** to
+browse every endpoint and send requests from the browser. Click **Authorize**
+and enter your `API_KEY` first if one is set. The raw OpenAPI spec is at
+<http://localhost:8080/api-docs/swagger.json>. Both use `HTTP_PORT`
+(8080 by default).
+
+`POST /v1/events` comes with three ready-made examples in the request-body
+dropdown: a visible notification, a silent data message and an incoming call.
+Replace `FCM_TOKEN` / `PUSHKIT_TOKEN` with real device tokens.
+
+### Examples
+
+These address devices by token, so they work without a token store. Add
+`?sync=true` to get the result for each device; drop the `authorization`
+header if `API_KEY` is empty.
+
+**1. Visible notification** (FCM: Android, iOS, web)
 
 ```bash
-curl -s localhost:8080/v1/events?sync=true \
+curl -s 'localhost:8080/v1/events?sync=true' \
   -H "authorization: Bearer $API_KEY" -H 'content-type: application/json' \
-  -d '{"user_id":"alice","notification":{"title":"Hello","body":"It works"}}'
+  -d '{
+    "type": "notification",
+    "tokens": [{"token": "FCM_TOKEN", "provider": "fcm", "platform": "android"}],
+    "notification": {"title": "Hello", "body": "You have a new message", "badge": 1},
+    "data": {"conversation_id": "42"}
+  }'
 ```
 
-You can find more examples in [`examples/`](examples/).
+**2. Silent data message** (no alert; the app handles it in the background)
+
+```bash
+curl -s 'localhost:8080/v1/events?sync=true' \
+  -H "authorization: Bearer $API_KEY" -H 'content-type: application/json' \
+  -d '{
+    "type": "data",
+    "tokens": [{"token": "FCM_TOKEN", "provider": "fcm", "platform": "ios"}],
+    "data": {"action": "sync", "conversation_id": "42"}
+  }'
+```
+
+**3. Incoming call** (PushKit to iOS, high-priority data message to Android)
+
+```bash
+curl -s 'localhost:8080/v1/events?sync=true' \
+  -H "authorization: Bearer $API_KEY" -H 'content-type: application/json' \
+  -d '{
+    "type": "voip",
+    "tokens": [
+      {"token": "PUSHKIT_TOKEN", "provider": "apns_voip", "platform": "ios"},
+      {"token": "FCM_TOKEN", "provider": "fcm", "platform": "android"}
+    ],
+    "notification": {"title": "Alice", "body": "Incoming call"},
+    "data": {"call_id": "call-123", "caller_name": "Alice"}
+  }'
+```
+
+A successful sync call returns
+`{"id": "...", "success": true, "results": [{"token": "...", "provider": "fcm", "status": "ok"}]}`.
+
+To send by `user_id` / `user_ids` instead, run with `TOKEN_STORE=postgres`
+(the Docker Compose stack does) and register devices through `POST /v1/tokens`
+first; without a token store those requests return `409 token_store_disabled`.
+More examples, including token registration, are in [`examples/`](examples/).
 
 ## The event
 
@@ -163,7 +220,8 @@ The PushKit payload is the event's `data` plus `title`/`body` when given and
 ## REST API
 
 All `/v1/*` endpoints require `Authorization: Bearer $API_KEY` when `API_KEY`
-is set. The interactive docs are at `/api-docs`.
+is set. Interactive docs (Swagger UI) are at
+[`/api-docs`](#api-docs-swagger-ui), e.g. <http://localhost:8080/api-docs>.
 
 | Method & path               | Purpose |
 |-----------------------------|---------|

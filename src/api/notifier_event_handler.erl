@@ -61,18 +61,49 @@ trails() ->
             collapse_key => #{type => string},
             providers => #{type => array, items => #{type => string, enum => [fcm, apns_voip]}},
             exclude_device_ids => #{type => array, items => #{type => string}}
+        }
+    },
+    %% Explicit tokens so every example works without a token store;
+    %% user_id / user_ids need TOKEN_STORE=postgres.
+    Examples = #{
+        notification => #{
+            summary => <<"Visible notification">>,
+            value => #{
+                type => notification,
+                tokens => [#{token => <<"FCM_TOKEN">>, provider => fcm, platform => android}],
+                notification => #{title => <<"Hello">>, body => <<"You have a new message">>, badge => 1},
+                data => #{conversation_id => <<"42">>}
+            }
         },
-        example => #{
-            type => notification,
-            user_id => <<"alice">>,
-            notification => #{title => <<"Hello">>, body => <<"You have a new message">>},
-            data => #{conversation_id => <<"42">>}
+        data => #{
+            summary => <<"Silent data message">>,
+            value => #{
+                type => data,
+                tokens => [#{token => <<"FCM_TOKEN">>, provider => fcm, platform => ios}],
+                data => #{action => <<"sync">>, conversation_id => <<"42">>}
+            }
+        },
+        voip => #{
+            summary => <<"Incoming call (PushKit + FCM)">>,
+            value => #{
+                type => voip,
+                tokens => [
+                    #{token => <<"PUSHKIT_TOKEN">>, provider => apns_voip, platform => ios},
+                    #{token => <<"FCM_TOKEN">>, provider => fcm, platform => android}
+                ],
+                notification => #{title => <<"Alice">>, body => <<"Incoming call">>},
+                data => #{call_id => <<"call-123">>, caller_name => <<"Alice">>}
+            }
         }
     },
     Meta = #{
         post => #{
             tags => [<<"Events">>],
-            description => <<"Send a push notification (FCM) or an incoming-call push (APNs VoIP + FCM)">>,
+            description =>
+                <<
+                    "Send a push notification (FCM) or an incoming-call push (APNs VoIP + FCM). "
+                    "Address devices with `tokens`, or with `user_id` / `user_ids` when TOKEN_STORE=postgres."
+                >>,
             parameters => [
                 #{
                     name => sync,
@@ -82,13 +113,17 @@ trails() ->
                     description => <<"Wait for per-device results">>
                 }
             ],
-            requestBody => #{required => true, content => #{'application/json' => #{schema => Event}}},
+            requestBody => #{
+                required => true,
+                content => #{'application/json' => #{schema => Event, examples => Examples}}
+            },
             responses => #{
                 <<"200">> => #{description => <<"Synchronous per-device results">>},
                 <<"202">> => #{description => <<"Accepted and queued">>},
                 <<"400">> => #{description => <<"Invalid event">>},
                 <<"401">> => #{description => <<"Missing or invalid API key">>},
-                <<"404">> => #{description => <<"No registered device for the recipients">>}
+                <<"404">> => #{description => <<"No registered device for the recipients">>},
+                <<"409">> => #{description => <<"user_id / user_ids sent while TOKEN_STORE=none">>}
             }
         }
     },
