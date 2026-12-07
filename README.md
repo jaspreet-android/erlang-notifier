@@ -58,7 +58,7 @@ configure it in your project's `config/sys.config`:
       {apns_auth_key_p8, "/etc/secrets/AuthKey.p8"},
       {apns_key_id, <<"ABC123">>},
       {apns_team_id, <<"TEAM123">>},
-      {apns_topic, <<"com.example.app.voip">>},
+      {apns_topic, <<"com.example.app">>},          % bundle ID; ".voip" is added for you
       {apns_use_sandbox, true}
   ]}
 ].
@@ -74,6 +74,8 @@ releases, `{sys_config, "config/sys.config"}` in `relx`.
 - Values are used as written, so give them the right type: integers for
   ports and pool sizes, booleans for flags, binaries (`<<"...">>`) for keys,
   IDs and topics, and strings (`"..."`) for file paths.
+- `apns_topic` is the app's bundle ID without `.voip`; the suffix is added when
+  sending VoIP pushes.
 - An OS environment variable, when set, overrides the `sys.config` value.
 - Settings in your own `.app.src` `env` do not reach `erlang_notifier`; use
   `sys.config`.
