@@ -51,13 +51,14 @@ stop(_State) ->
     ok.
 
 start_http() ->
+    {ok, Vsn} = application:get_key(erlang_notifier, vsn),
     cowboy_swagger:set_global_spec(#{
         openapi => <<"3.0.0">>,
         info => #{
             title => <<"erlang-notifier">>,
             description =>
                 <<"Push gateway: FCM notifications and APNs VoIP pushes from REST or RabbitMQ events">>,
-            version => <<"0.1.0">>,
+            version => list_to_binary(Vsn),
             license => #{name => <<"Apache-2.0">>, url => <<"https://www.apache.org/licenses/LICENSE-2.0">>}
         },
         components => #{securitySchemes => #{bearerAuth => #{type => http, scheme => bearer}}},
