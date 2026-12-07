@@ -20,7 +20,7 @@
 trails() ->
     Meta = #{
         get => #{
-            tags => ["Health"],
+            tags => [<<"Health">>],
             description => <<"Liveness and component status">>,
             responses => #{<<"200">> => #{description => <<"Service is up">>}}
         }

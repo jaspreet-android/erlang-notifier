@@ -38,7 +38,7 @@ address `user_id`s instead of handling tokens.
 
 ### As a dependency (rebar3)
 
-Add `erlang_notifier` to `deps` in `rebar.config` (OTP 26+):
+Add `erlang_notifier` to `deps` in `rebar.config` (OTP 28+):
 
 ```erlang
 {deps, [
@@ -103,7 +103,7 @@ mkdir secrets                      # service-account.json, AuthKey.p8
 docker compose up --build          # notifier + PostgreSQL + RabbitMQ
 ```
 
-Or from source (OTP 26+, rebar3):
+Or from source (OTP 28+, rebar3):
 
 ```bash
 export $(grep -v '^#' .env | xargs)

@@ -71,7 +71,7 @@ trails() ->
     },
     Meta = #{
         post => #{
-            tags => ["Events"],
+            tags => [<<"Events">>],
             description => <<"Send a push notification (FCM) or an incoming-call push (APNs VoIP + FCM)">>,
             parameters => [
                 #{

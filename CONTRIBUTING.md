@@ -4,7 +4,7 @@ Thanks for helping! Bug reports, docs fixes and pull requests are welcome.
 
 ## Development setup
 
-Requirements: Erlang/OTP 26+ and rebar3. Docker is optional, for the
+Requirements: Erlang/OTP 28+ and rebar3. Docker is optional, for the
 integration tests.
 
 ```bash

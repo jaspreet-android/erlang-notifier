@@ -6,6 +6,18 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Requires Erlang/OTP 28 or later** (was 26), because cowboy_swagger 4 and trails 3 need OTP 28.
+- Dependencies updated: cowboy 2.21.0, gun 2.8.0, epgsql 4.8.0, amqp_client 4.3.8,
+  prometheus 6.1.3, prometheus_cowboy 0.2.0, prometheus_httpd 2.1.15, worker_pool 7.0.0,
+  trails 3.0.0, cowboy_swagger 4.0.0, poolboy 1.5.2; meck 1.2.0 for tests.
+
+### Fixed
+- OpenAPI `tags` and `produces` are written as binaries, so they encode as JSON strings
+  under cowboy_swagger 4.
+
+## [0.1.0] - 2026-12-06
+
 ### Added
 - Event API (`POST /v1/events`, async or `?sync=true`) and RabbitMQ consumer sharing one event schema.
 - FCM HTTP v1 delivery (notification / data) with OAuth token caching and 401 refresh.

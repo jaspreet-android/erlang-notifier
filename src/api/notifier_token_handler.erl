@@ -54,7 +54,7 @@ trails() ->
     },
     Meta = #{
         post => #{
-            tags => ["Tokens"],
+            tags => [<<"Tokens">>],
             description => <<"Register or refresh a device token">>,
             requestBody => #{required => true, content => #{'application/json' => #{schema => Register}}},
             responses => #{
@@ -64,7 +64,7 @@ trails() ->
             }
         },
         delete => #{
-            tags => ["Tokens"],
+            tags => [<<"Tokens">>],
             description => <<"Remove a user's device token">>,
             requestBody => #{required => true, content => #{'application/json' => #{schema => Unregister}}},
             responses => #{<<"204">> => #{description => <<"Removed (or was absent)">>}}

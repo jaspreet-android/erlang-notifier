@@ -34,9 +34,9 @@
 trails() ->
     Metrics = #{
         get => #{
-            tags => ["Metrics"],
+            tags => [<<"Metrics">>],
             description => <<"Prometheus text-exposition format metrics">>,
-            produces => ["text/plain"],
+            produces => [<<"text/plain">>],
             responses => #{
                 <<"200">> => #{description => <<"Prometheus metrics">>}
             }
