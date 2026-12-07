@@ -27,7 +27,7 @@ jobs:
       # fmt check, compile, xref, dialyzer, then eunit + common test with
       # PostgreSQL and RabbitMQ started by docker compose (make test-all)
       - run: make check
-      - run: rebar3 cover --verbose
+      - run: rebar3 cover --verbose --min_coverage 80
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

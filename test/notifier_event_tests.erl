@@ -69,6 +69,28 @@ errors_test_() ->
         }},
         {bad_priority, #{<<"type">> => <<"data">>, <<"user_id">> => <<"a">>, <<"priority">> => <<"urgent">>}},
         {empty_token, #{<<"type">> => <<"data">>, <<"tokens">> => [#{<<"token">> => <<>>}]}},
-        {data_not_object, #{<<"type">> => <<"data">>, <<"user_id">> => <<"a">>, <<"data">> => [1]}}
+        {data_not_object, #{<<"type">> => <<"data">>, <<"user_id">> => <<"a">>, <<"data">> => [1]}},
+        {too_many_recipients, #{
+            <<"type">> => <<"data">>,
+            <<"user_ids">> => [integer_to_binary(N) || N <- lists:seq(1, 1001)]
+        }},
+        {providers_not_array, #{
+            <<"type">> => <<"data">>, <<"user_id">> => <<"a">>, <<"providers">> => <<"fcm">>
+        }},
+        {providers_empty, #{<<"type">> => <<"data">>, <<"user_id">> => <<"a">>, <<"providers">> => []}},
+        {unknown_provider, #{
+            <<"type">> => <<"data">>, <<"user_id">> => <<"a">>, <<"providers">> => [<<"sms">>]
+        }},
+        {user_id_not_string, #{<<"type">> => <<"data">>, <<"user_id">> => 42}},
+        {tokens_not_array, #{<<"type">> => <<"data">>, <<"tokens">> => <<"t">>}},
+        {notification_not_object, #{<<"user_id">> => <<"a">>, <<"notification">> => <<"hi">>}},
+        {id_too_long, #{
+            <<"type">> => <<"data">>, <<"user_id">> => <<"a">>, <<"id">> => binary:copy(<<"x">>, 129)
+        }},
+        {collapse_key_not_string, #{
+            <<"type">> => <<"data">>, <<"user_id">> => <<"a">>, <<"collapse_key">> => 7
+        }},
+        {user_ids_bad_item, #{<<"type">> => <<"data">>, <<"user_ids">> => [<<"a">>, 1]}},
+        {user_ids_not_array, #{<<"type">> => <<"data">>, <<"user_ids">> => <<"a">>}}
     ],
     [{atom_to_list(Name), ?_assertMatch({error, Msg} when is_binary(Msg), parse(J))} || {Name, J} <- Bad].
