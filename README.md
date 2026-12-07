@@ -36,6 +36,67 @@ address `user_id`s instead of handling tokens.
 
 ## Quick start
 
+### As a dependency (rebar3)
+
+Add `erlang_notifier` to `deps` in `rebar.config` (OTP 26+):
+
+```erlang
+{deps, [
+    {erlang_notifier, "0.1.0"}
+]}.
+```
+
+Include `erlang_notifier` in your `.app.src` `applications` list, then
+configure it in your project's `config/sys.config`:
+
+```erlang
+[
+  {erlang_notifier, [
+      {http_port, 8081},
+      {api_key, <<"change-me">>},
+      {fcm_service_account_json, "/etc/secrets/service-account.json"},
+      {apns_auth_key_p8, "/etc/secrets/AuthKey.p8"},
+      {apns_key_id, <<"ABC123">>},
+      {apns_team_id, <<"TEAM123">>},
+      {apns_topic, <<"com.example.app.voip">>},
+      {apns_use_sandbox, true}
+  ]}
+].
+```
+
+Point rebar3 at it with `{shell, [{config, "config/sys.config"}]}` and, for
+releases, `{sys_config, "config/sys.config"}` in `relx`.
+
+- Keys are the lowercase names of the variables in
+  [Configuration](#configuration) (`FCM_SERVICE_ACCOUNT_JSON` becomes
+  `fcm_service_account_json`). The full list is `SETTINGS` in
+  `src/core/notifier_config.erl`.
+- Values are used as written, so give them the right type: integers for
+  ports and pool sizes, booleans for flags, binaries (`<<"...">>`) for keys,
+  IDs and topics, and strings (`"..."`) for file paths.
+- An OS environment variable, when set, overrides the `sys.config` value.
+- Settings in your own `.app.src` `env` do not reach `erlang_notifier`; use
+  `sys.config`.
+
+> **Note:** the embedded app also starts its HTTP API (port 8080 by default).
+> Set `api_key`, otherwise `/v1/*` accepts unauthenticated requests, and change
+> `http_port` if your application already uses 8080.
+
+Send a push directly from Erlang:
+
+```erlang
+{ok, Event} = notifier_event:parse(#{
+    <<"tokens">> => [#{<<"token">> => <<"...">>, <<"provider">> => <<"fcm">>, <<"platform">> => <<"android">>}],
+    <<"notification">> => #{<<"title">> => <<"Hello">>, <<"body">> => <<"It works">>}
+}),
+notifier_dispatch:submit_sync(Event).
+%% {ok, #{id := Id, results := [{Target, ok | {failed, Reason, Detail} | {dead, Reason, Detail}}]}}
+```
+
+### As a standalone service
+
+From a clone of this repository:
+
 ```bash
 cp .env.example .env               # set API_KEY, FCM_* and/or APNS_*
 mkdir secrets                      # service-account.json, AuthKey.p8
@@ -49,7 +110,7 @@ export $(grep -v '^#' .env | xargs)
 rebar3 shell
 ```
 
-Send a notification:
+Send a notification over HTTP:
 
 ```bash
 curl -s localhost:8080/v1/events?sync=true \
