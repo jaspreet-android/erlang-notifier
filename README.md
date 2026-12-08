@@ -278,7 +278,7 @@ All configuration comes from environment variables. The annotated list is in
 | `API_KEY` | *(empty: no auth)* | Bearer token for `/v1/*` |
 | `TOKEN_STORE` | `none` | `none` or `postgres` |
 | `POSTGRES_*` | `localhost:5432` | `HOST`, `PORT`, `USER`, `PASSWORD`, `DATABASE`, `POOL_SIZE`, `SSL` |
-| `AMQP_ENABLED` | `false` | plus `AMQP_HOST`, `PORT`, `USER`, `PASSWORD`, `VHOST`, `QUEUE`, `EXCHANGE`, `ROUTING_KEYS`, `PREFETCH`, `CONSUMERS` |
+| `AMQP_ENABLED` | `false` | plus `AMQP_HOST`, `PORT`, `USER`, `PASSWORD`, `VHOST`, `AMQP_HEARTBEAT` (default `30` seconds), `QUEUE`, `EXCHANGE`, `ROUTING_KEYS`, `PREFETCH`, `CONSUMERS` |
 | `FCM_SERVICE_ACCOUNT_JSON` | — | path to a service-account key |
 | `APNS_AUTH_KEY_P8`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` | — | token-based APNs auth |
 | `APNS_USE_SANDBOX` | `false` | `true` for development builds |
