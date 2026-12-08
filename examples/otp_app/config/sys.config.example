@@ -1,0 +1,18 @@
+%% Copy to config/sys.config and fill in your values; sys.config is git-ignored.
+%% Any OS environment variable (e.g. API_KEY, FCM_SERVICE_ACCOUNT_JSON) overrides
+%% the value here. Keys and types: see "As a dependency" in the main README.
+[
+    {erlang_notifier, [
+        {http_port, 8081},
+        %% Bearer token for /v1/*; <<>> disables authentication.
+        {api_key, <<"change-me">>},
+        {fcm_service_account_json, "/path/to/service-account.json"},
+        {apns_auth_key_p8, "/path/to/AuthKey_XXXXXXXXXX.p8"},
+        {apns_key_id, <<"XXXXXXXXXX">>},
+        {apns_team_id, <<"YYYYYYYYYY">>},
+        %% App bundle ID, without ".voip" (it is added for VoIP pushes).
+        {apns_topic, <<"com.example.app">>},
+        %% true for Xcode/debug builds, false for TestFlight/App Store.
+        {apns_use_sandbox, true}
+    ]}
+].

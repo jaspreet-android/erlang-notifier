@@ -1,0 +1,13 @@
+{application, otp_app_example, [
+    {description, "Example OTP app using erlang_notifier from Hex"},
+    {vsn, "0.1.0"},
+    {registered, []},
+    {mod, {otp_app_example_app, []}},
+    {applications, [
+        kernel,
+        stdlib,
+        erlang_notifier
+    ]},
+    {env, []},
+    {modules, []}
+]}.

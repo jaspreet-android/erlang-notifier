@@ -1,0 +1,3 @@
+# Local configuration with real credentials; start from sys.config.example.
+config/sys.config
+rebar.lock
