@@ -28,6 +28,7 @@ all() ->
         apns_dead_token_reported,
         user_ids_without_store_is_409,
         token_endpoints_need_store,
+        token_endpoints_validate_input,
         amqp_body_ack_and_reject,
         metrics_exposed
     ].
@@ -257,6 +258,34 @@ user_ids_without_store_is_409(_) ->
 token_endpoints_need_store(_) ->
     {503, #{<<"error">> := <<"token_store_disabled">>}} =
         request(post, "/v1/tokens", #{<<"user_id">> => <<"a">>, <<"token">> => <<"t">>}, auth()).
+
+token_endpoints_validate_input(_) ->
+    {405, #{<<"error">> := <<"method_not_allowed">>}} = request(get, "/v1/tokens", none, auth()),
+    %% Without a store every request is a 503; validation runs before any storage call.
+    meck:new(notifier_token_store, [passthrough]),
+    meck:expect(notifier_token_store, enabled, fun() -> true end),
+    try
+        {400, #{<<"error">> := <<"invalid_request">>, <<"message">> := <<"body must be a JSON object">>}} =
+            request(post, "/v1/tokens", [<<"a">>], auth()),
+        [
+            {400, #{<<"error">> := <<"invalid_request">>}} = request(post, "/v1/tokens", Body, auth())
+         || Body <- [
+                #{<<"token">> => <<"t">>},
+                #{<<"user_id">> => <<"a">>},
+                #{<<"user_id">> => <<"a">>, <<"token">> => <<>>}
+            ]
+        ],
+        {400, #{<<"message">> := <<"provider must be fcm or apns_voip">>}} =
+            request(
+                post,
+                "/v1/tokens",
+                #{<<"user_id">> => <<"a">>, <<"token">> => <<"t">>, <<"provider">> => <<"x">>},
+                auth()
+            ),
+        ?assertNot(meck:called(notifier_token_store, register, '_'))
+    after
+        meck:unload(notifier_token_store)
+    end.
 
 amqp_body_ack_and_reject(_) ->
     mock_fcm(fun(_) -> {200, <<"{}">>} end),
