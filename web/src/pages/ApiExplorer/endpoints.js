@@ -18,12 +18,12 @@ export const API_ENDPOINTS = [
     responseType: 'text',
   },
   {
-    id: 'POST /v1/events',
-    route: '/api-explorer/events',
+    id: 'POST /v3/notification',
+    route: '/api-explorer/notifications',
     method: 'POST',
-    path: '/v1/events',
+    path: '/v3/notification',
     category: 'Notifications',
-    description: 'Send push notifications',
+    description: 'Send unified push notifications (collection or :device_id)',
     responseType: 'json',
   },
   {

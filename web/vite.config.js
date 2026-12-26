@@ -15,6 +15,10 @@ export default defineConfig(({ mode }) => {
           target: backendTarget,
           changeOrigin: true,
         },
+        '/v3': {
+          target: backendTarget,
+          changeOrigin: true,
+        },
         '/health': {
           target: backendTarget,
           changeOrigin: true,

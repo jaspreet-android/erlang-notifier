@@ -40,7 +40,7 @@ export default function App() {
             <Route path="/api-explorer" element={<ApiExplorerPage />} />
             <Route path="/api-explorer/health" element={<ApiEndpointTesterPage key="GET /health" endpointId="GET /health" />} />
             <Route path="/api-explorer/metrics" element={<ApiEndpointTesterPage key="GET /metrics" endpointId="GET /metrics" />} />
-            <Route path="/api-explorer/events" element={<ApiEndpointTesterPage key="POST /v1/events" endpointId="POST /v1/events" />} />
+            <Route path="/api-explorer/notifications" element={<ApiEndpointTesterPage key="POST /v3/notification" endpointId="POST /v3/notification" />} />
             <Route path="/api-explorer/tokens/register" element={<ApiEndpointTesterPage key="POST /v1/tokens" endpointId="POST /v1/tokens" />} />
             <Route path="/api-explorer/tokens/unregister" element={<ApiEndpointTesterPage key="DELETE /v1/tokens" endpointId="DELETE /v1/tokens" />} />
             <Route path="*" element={<NotFoundPage />} />

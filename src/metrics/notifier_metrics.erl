@@ -29,6 +29,7 @@
 -module(notifier_metrics).
 
 -export([setup/0, count/2, delivery/2]).
+-export([xmpp_stanza/1, xmpp_connected/1, xmpp_inflight/1, xmpp_restart/0]).
 
 %% @doc Declare the counter(s) this module owns. Idempotent — safe to
 %% call more than once (e.g. across Common Test suites sharing a node).
@@ -47,6 +48,23 @@ setup() ->
         {help, "Per-device delivery outcomes, by provider and status"},
         {labels, [provider, status]}
     ]),
+    _ = prometheus_counter:declare([
+        {name, notifier_xmpp_stanzas_total},
+        {help, "XMPP component stanza outcomes (delivered, token_dead, overloaded, ...)"},
+        {labels, [result]}
+    ]),
+    _ = prometheus_gauge:declare([
+        {name, notifier_xmpp_connected},
+        {help, "1 while the XMPP component stream is authenticated, else 0"}
+    ]),
+    _ = prometheus_gauge:declare([
+        {name, notifier_xmpp_inflight},
+        {help, "XMPP push deliveries currently in flight"}
+    ]),
+    _ = prometheus_counter:declare([
+        {name, notifier_xmpp_component_restarts_total},
+        {help, "XMPP component restarts scheduled after a crash or failed start"}
+    ]),
     %% Declares prometheus_httpd's own scrape_duration/scrape_size summaries
     %% -- required before notifier_metrics_handler's first render, or
     %% prometheus_http_impl:reply/1 fails observing an undeclared metric.
@@ -62,20 +80,40 @@ setup() ->
 %% @end
 -spec count(atom(), atom()) -> ok.
 count(Event, Level) when is_atom(Event), is_atom(Level) ->
-    try
-        prometheus_counter:inc(notifier_events_total, [Event, Level])
-    catch
-        _:_ -> ok
-    end,
-    ok;
+    safe(fun() -> prometheus_counter:inc(notifier_events_total, [Event, Level]) end);
 count(_Event, _Level) ->
     ok.
 
 %% @doc Count one per-device delivery outcome (`ok', `unregistered', ...).
 -spec delivery(atom(), atom()) -> ok.
 delivery(Provider, Status) ->
+    safe(fun() -> prometheus_counter:inc(notifier_deliveries_total, [Provider, Status]) end).
+
+%% @doc Count one XMPP stanza outcome; `Result' is from a fixed set of atoms.
+-spec xmpp_stanza(atom()) -> ok.
+xmpp_stanza(Result) ->
+    safe(fun() -> prometheus_counter:inc(notifier_xmpp_stanzas_total, [Result]) end).
+
+-spec xmpp_connected(boolean()) -> ok.
+xmpp_connected(Connected) ->
+    V =
+        case Connected of
+            true -> 1;
+            false -> 0
+        end,
+    safe(fun() -> prometheus_gauge:set(notifier_xmpp_connected, V) end).
+
+-spec xmpp_restart() -> ok.
+xmpp_restart() ->
+    safe(fun() -> prometheus_counter:inc(notifier_xmpp_component_restarts_total) end).
+
+-spec xmpp_inflight(non_neg_integer()) -> ok.
+xmpp_inflight(N) ->
+    safe(fun() -> prometheus_gauge:set(notifier_xmpp_inflight, N) end).
+
+safe(Fun) ->
     try
-        prometheus_counter:inc(notifier_deliveries_total, [Provider, Status])
+        _ = Fun()
     catch
         _:_ -> ok
     end,

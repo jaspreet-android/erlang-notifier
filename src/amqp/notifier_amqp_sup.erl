@@ -30,4 +30,17 @@ init([]) ->
         }
      || I <- lists:seq(1, N)
     ],
-    {ok, {#{strategy => one_for_one, intensity => 10, period => 60}, [Conn | Consumers]}}.
+    MimChildren =
+        case notifier_config:mongooseim_amqp_config() of
+            {ok, disabled} ->
+                [];
+            {ok, MimCfg} ->
+                [
+                    #{
+                        id => notifier_mongooseim_amqp,
+                        start => {notifier_mongooseim_amqp, start_link, [MimCfg]},
+                        shutdown => 5000
+                    }
+                ]
+        end,
+    {ok, {#{strategy => one_for_one, intensity => 10, period => 60}, [Conn | Consumers] ++ MimChildren}}.

@@ -17,7 +17,7 @@
 %%% @end
 -module(notifier_token_store).
 
--export([enabled/0, register/1, unregister/2, list/2, delete/1, mark_success/1]).
+-export([enabled/0, register/1, unregister/2, list/2, lookup/2, delete/1, mark_success/1]).
 
 -type registration() :: #{
     user_id := binary(),
@@ -41,6 +41,10 @@ unregister(UserId, Token) ->
 
 -spec list(binary(), [notifier_event:provider()]) -> [notifier_event:target()].
 list(UserId, Providers) -> if_enabled(fun() -> notifier_token_db:list(UserId, Providers) end, []).
+
+%% Unlike `list/2' a database failure is returned, not hidden as `[]'.
+-spec lookup(binary(), [notifier_event:provider()]) -> {ok, [notifier_event:target()]} | {error, term()}.
+lookup(UserId, Providers) -> if_enabled(fun() -> notifier_token_db:lookup(UserId, Providers) end, {ok, []}).
 
 -spec delete(binary()) -> ok.
 delete(Token) -> if_enabled(fun() -> notifier_token_db:delete(Token) end, ok).

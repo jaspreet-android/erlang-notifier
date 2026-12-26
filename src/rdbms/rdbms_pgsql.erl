@@ -71,7 +71,11 @@ connect(Opts) ->
 %% @end
 -spec disconnect(epgsql:connection()) -> ok.
 disconnect(Conn) ->
-    catch epgsql:close(Conn),
+    try
+        epgsql:close(Conn)
+    catch
+        _:_ -> ok
+    end,
     ok.
 
 %% -------------------------------------------------------------------

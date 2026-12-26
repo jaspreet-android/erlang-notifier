@@ -6,6 +6,58 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Route collision**: `MONGOOSEIM_HTTP_ROUTE` is rejected at boot when its prefix is the parent of a reserved route (for example `/v1/:device_id` shadowing `/v1/tokens`).
+- **AMQP requeue**: each MongooseIM consumer subscription has a unique consumer tag, so stale acks, retries and requeues are dropped. Only submit failures (token store or pool) are requeued, after a delay; other failures are rejected.
+- **Strict HTTP validation**: `POST /v3/notification` and `/v3/notification/:device_id` reject unknown keys with `400` and trigger no delivery. `ttl` and `notification` return hints for `time_to_live` and `alert`; `mode`, `topic` and `mutable_content` are still accepted.
+- **AMQP subscribe failure**: a failed subscribe now closes and unlinks its channel instead of leaking it.
+- **XMPP in-flight limit**: `XMPP_COMPONENT_MAX_INFLIGHT` and the `notifier_xmpp_inflight` gauge count the live workers, so workers that survive a component restart are still counted, and the gauge recovers as they finish.
+- **Privacy**: new `MONGOOSEIM_AMQP_INCLUDE_SUMMARY` (default `false`) controls whether message content reaches FCM, including the `data` payload, for chat and groupchat events.
+- **Token store failures**: a PostgreSQL error while resolving recipients is `token_store_unavailable` (HTTP `503`, including `?sync=true`), no longer `no_targets`. The generic RabbitMQ consumer requeues such a message after 5 s instead of acking it. For array bodies, all events are resolved before any delivery is enqueued, so a retry does not duplicate notifications.
+- **XMPP in-flight gauge**: the keeper refreshes `notifier_xmpp_inflight` during the restart backoff while workers finish.
+
+### Added
+- **ejabberd integration**: an optional XEP-0114 external component that handles XEP-0357 push
+  publishes from ejabberd and delivers them through the shared dispatch pipeline. Enabled with
+  `XMPP_COMPONENT_ENABLED=true` and configured through `XMPP_COMPONENT_*`; the configuration is
+  validated at boot, the connection reconnects with backoff, the secret is redacted from logs,
+  and `/health` reports `components.xmpp`.
+- **Native MongooseIM 6.6.0 HTTP integration**: `POST /v3/notification/:device_id` accepts
+  MongooseIM push-service requests (FCM; `service: "apns"` returns `501`). Provider outcomes map to
+  MongooseIM status codes, so permanently dead tokens return `410`. The route is set with
+  `MONGOOSEIM_HTTP_ROUTE`.
+- **Native MongooseIM 6.6.0 RabbitMQ integration**: a consumer for `mod_event_pusher_rabbit`
+  messages, enabled by `MONGOOSEIM_AMQP_QUEUE` (with `AMQP_ENABLED=true`), with configurable
+  `MONGOOSEIM_AMQP_EXCHANGES`, `MONGOOSEIM_AMQP_EXCHANGE_TYPE` and `MONGOOSEIM_AMQP_ROUTING_KEYS`.
+  It requires `TOKEN_STORE=postgres`, because MongooseIM events carry user ids only.
+- **Independent ingress configuration**: `API_ENABLED` (default `true`), `AMQP_ENABLED` and
+  `XMPP_COMPONENT_ENABLED` switch the HTTP API, the RabbitMQ consumers and the XMPP component on
+  and off in any combination. `/health` and `/metrics` are served by the HTTP listener, so they
+  are unavailable when `API_ENABLED=false`.
+- **Unified notification API**: `POST /v3/notification` (collection, asynchronous by default,
+  `?sync=true` to wait for delivery) shares one handler and one dispatch pipeline with the
+  MongooseIM route.
+- Documentation in `docs/`: architecture, configuration, REST API, providers and storage,
+  MongooseIM integration, XMPP push component, setup, operations and troubleshooting, and AI-agent
+  setup.
+- Tests: `notifier_mongooseim_SUITE` (MongooseIM HTTP and RabbitMQ contracts and flows),
+  `notifier_xmpp_component_SUITE` with XMPP unit tests, and `notifier_boot_matrix_SUITE`, which
+  boots every API, AMQP and XMPP combination.
+
+### Changed
+- **Breaking**: `POST /v1/events` is removed, together with its handler. It now returns `404`.
+  Migrate to `POST /v3/notification` (same `Authorization: Bearer` key, `202` for asynchronous and
+  `?sync=true` for synchronous delivery). The request body now uses `alert` (was `notification`),
+  `time_to_live` (was `ttl`) and an optional `service` (`fcm` or `apns_voip`). `tokens`,
+  `user_id`, `user_ids`, `data`, `priority`, `collapse_key`, `providers` and `exclude_device_ids`
+  keep their names. `/v1/tokens` is unchanged. See `docs/rest-api.md`.
+- With `MONGOOSEIM_AMQP_QUEUE` set and `AMQP_ENABLED=true`, boot now fails with
+  `mongooseim_amqp_requires_token_store` unless `TOKEN_STORE=postgres`, instead of starting a
+  consumer that rejects every event. Generic RabbitMQ consumption still works with
+  `TOKEN_STORE=none`, and `MONGOOSEIM_AMQP_QUEUE` is not checked while AMQP is disabled.
+- `make test` and `make test-all` run the MongooseIM tests with the rest of the suites; the
+  PostgreSQL- and RabbitMQ-backed groups skip when those services are unreachable.
+
 ## [0.3.0] - 2026-12-16
 
 ### Added

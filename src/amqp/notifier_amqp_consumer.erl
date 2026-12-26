@@ -39,23 +39,20 @@
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2, terminate/2]).
 
 -define(RETRY_MS, 1000).
+-define(REQUEUE_DELAY_MS, 5000).
 
 -spec start_link(pos_integer()) -> gen_server:start_ret().
 start_link(Id) ->
     gen_server:start_link(?MODULE, [Id], []).
 
 %% @doc Process one message body; exported for tests.
--spec handle_body(binary()) -> ack | reject.
+-spec handle_body(binary()) -> ack | reject | {retry, token_store_unavailable}.
 handle_body(Body) ->
     try jsx:decode(Body, [return_maps]) of
         Events when is_list(Events), Events =/= [] ->
-            Results = [handle_event(E) || E <- Events],
-            case lists:member(reject, Results) andalso not lists:member(ack, Results) of
-                true -> reject;
-                false -> ack
-            end;
+            handle_batch(Events);
         Event ->
-            handle_event(Event)
+            handle_batch([Event])
     catch
         _:_ ->
             ?LOG_WARNING(#{what => amqp_invalid_json, bytes => byte_size(Body)}),
@@ -100,9 +97,21 @@ handle_info(#'basic.cancel'{}, #{id := Id} = S) ->
     retry(close_channel(S));
 handle_info({#'basic.deliver'{delivery_tag = Tag}, #amqp_msg{payload = Body}}, #{channel := Ch} = S) ->
     case handle_body(Body) of
-        ack -> amqp_channel:cast(Ch, #'basic.ack'{delivery_tag = Tag});
-        reject -> amqp_channel:cast(Ch, #'basic.reject'{delivery_tag = Tag, requeue = false})
+        ack ->
+            amqp_channel:cast(Ch, #'basic.ack'{delivery_tag = Tag});
+        reject ->
+            amqp_channel:cast(Ch, #'basic.reject'{delivery_tag = Tag, requeue = false});
+        {retry, Reason} ->
+            ?LOG_WARNING(#{what => amqp_consumer_retry, reason => Reason}),
+            _ = erlang:send_after(?REQUEUE_DELAY_MS, self(), {requeue, Ch, Tag}),
+            ok
     end,
+    {noreply, S};
+handle_info({requeue, Ch, Tag}, #{channel := Ch} = S) ->
+    amqp_channel:cast(Ch, #'basic.reject'{delivery_tag = Tag, requeue = true}),
+    {noreply, S};
+%% A different channel now: the broker already requeued the unacked message.
+handle_info({requeue, _OldCh, _Tag}, S) ->
     {noreply, S};
 handle_info({'DOWN', Ref, process, _, Reason}, #{conn_ref := Ref, id := Id} = S) ->
     ?LOG_WARNING(#{what => amqp_consumer_conn_down, id => Id, reason => Reason}),
@@ -119,15 +128,46 @@ terminate(_Reason, S) ->
 
 %% -------------------------------------------------------------------
 
-handle_event(Json) ->
+%% Two phases so a retry never duplicates: every event is parsed and its
+%% targets resolved first; deliveries are enqueued only when none of them
+%% needs a retry. If any lookup failed, nothing was enqueued and the whole
+%% message can be redelivered safely.
+handle_batch(Events) ->
+    Plans = [plan_event(E) || E <- Events],
+    case lists:keyfind(retry, 1, [P || P <- Plans, is_tuple(P)]) of
+        {retry, _} = Retry ->
+            Retry;
+        false ->
+            Results = [run_plan(P) || P <- Plans],
+            case lists:member(reject, Results) andalso not lists:member(ack, Results) of
+                true -> reject;
+                false -> ack
+            end
+    end.
+
+plan_event(Json) ->
     case notifier_event:parse(Json) of
-        {ok, Event} ->
-            _ = notifier_dispatch:submit(Event),
-            ack;
+        {ok, #{id := Id} = Event} ->
+            case notifier_dispatch:resolve_targets(Event) of
+                {ok, Targets} ->
+                    {submit, Event, Targets};
+                {error, token_store_unavailable} ->
+                    %% Recipients unknown: never ack, or the event is lost.
+                    {retry, token_store_unavailable};
+                {error, Reason} ->
+                    ?LOG_INFO(#{what => event_no_targets, event_id => Id, reason => Reason}),
+                    ack
+            end;
         {error, Msg} ->
             ?LOG_WARNING(#{what => amqp_invalid_event, reason => Msg}),
             reject
     end.
+
+run_plan({submit, Event, Targets}) ->
+    _ = notifier_dispatch:submit_resolved(Event, Targets),
+    ack;
+run_plan(Result) ->
+    Result.
 
 subscribe(Conn) ->
     try
@@ -180,7 +220,11 @@ close_channel(#{channel := Ch, conn_ref := Ref} = S) ->
             ok;
         _ ->
             unlink(Ch),
-            catch amqp_channel:close(Ch)
+            try
+                amqp_channel:close(Ch)
+            catch
+                _:_ -> ok
+            end
     end,
     S#{channel := undefined, conn := undefined, conn_ref := undefined}.
 

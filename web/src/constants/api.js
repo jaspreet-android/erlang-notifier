@@ -15,7 +15,8 @@ export const PRIORITIES = ['high', 'normal']
 export const BACKEND_ENDPOINTS = [
   { method: 'GET', path: '/health', description: 'Liveness and component status' },
   { method: 'GET', path: '/metrics', description: 'Prometheus text-exposition metrics' },
-  { method: 'POST', path: '/v1/events', description: 'Submit notification, data, or VoIP event (?sync=true supported)' },
+  { method: 'POST', path: '/v3/notification', description: 'Send unified notification, data, or VoIP push (?sync=true supported)' },
+  { method: 'POST', path: '/v3/notification/:device_id', description: 'Send synchronous push to a single device token (MongooseIM v3)' },
   { method: 'POST', path: '/v1/tokens', description: 'Register or refresh device token' },
   { method: 'DELETE', path: '/v1/tokens', description: 'Unregister device token' },
 ]

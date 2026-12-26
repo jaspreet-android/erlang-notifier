@@ -28,41 +28,53 @@
 
 -include("notifier.hrl").
 
--export([submit/1, submit_sync/1, deliver/2, resolve_targets/1, status_of/1]).
+-export([submit/1, submit_resolved/2, submit_sync/1, deliver/2, resolve_targets/1, status_of/1]).
 
 -type outcome() ::
     ok
     | {dead, Status :: atom(), Detail :: term()}
     | {failed, Status :: atom(), Detail :: term()}.
--export_type([outcome/0]).
+%% `token_store_unavailable': the database failed, so the recipients are
+%% unknown. Not `no_targets': callers must retry or report an error, never
+%% drop the event as if the user had no device.
+-type resolve_error() :: no_targets | token_store_disabled | token_store_unavailable.
+-export_type([outcome/0, resolve_error/0]).
 
 -define(SYNC_TIMEOUT_MS, 30000).
 
 %% @doc Resolve targets and enqueue one asynchronous delivery per target.
 -spec submit(notifier_event:event()) ->
     {ok, #{id := binary(), targets := non_neg_integer()}}
-    | {error, no_targets | token_store_disabled}.
+    | {error, resolve_error()}.
 submit(#{id := Id} = Event) ->
     case resolve_targets(Event) of
         {ok, Targets} ->
-            lists:foreach(fun(T) -> notifier_pool:enqueue(Event, T) end, Targets),
-            ?LOG_INFO(#{
-                what => event_accepted,
-                event_id => Id,
-                type => maps:get(type, Event),
-                targets => length(Targets)
-            }),
-            {ok, #{id => Id, targets => length(Targets)}};
+            submit_resolved(Event, Targets);
         {error, Reason} = Err ->
             ?LOG_INFO(#{what => event_no_targets, event_id => Id, reason => Reason}),
             Err
     end.
 
+%% @doc Enqueue deliveries for targets already returned by
+%% {@link resolve_targets/1}. Lets a caller resolve a whole batch first and
+%% enqueue only when every event resolved, so a retry never re-delivers.
+-spec submit_resolved(notifier_event:event(), [notifier_event:target(), ...]) ->
+    {ok, #{id := binary(), targets := non_neg_integer()}}.
+submit_resolved(#{id := Id} = Event, Targets) ->
+    lists:foreach(fun(T) -> notifier_pool:enqueue(Event, T) end, Targets),
+    ?LOG_INFO(#{
+        what => event_accepted,
+        event_id => Id,
+        type => maps:get(type, Event),
+        targets => length(Targets)
+    }),
+    {ok, #{id => Id, targets => length(Targets)}}.
+
 %% @doc Resolve targets and deliver to all of them in parallel, waiting
 %% for every per-device outcome (bounded by a 30 s overall timeout).
 -spec submit_sync(notifier_event:event()) ->
     {ok, #{id := binary(), results := [{notifier_event:target(), outcome()}]}}
-    | {error, no_targets | token_store_disabled}.
+    | {error, resolve_error()}.
 submit_sync(#{id := Id} = Event) ->
     case resolve_targets(Event) of
         {ok, Targets} ->
@@ -113,20 +125,36 @@ deliver(#{id := Id} = Event, #{token := Token, provider := Provider} = Target) -
 
 %% @doc The explicit tokens of an event plus the stored tokens of its users.
 -spec resolve_targets(notifier_event:event()) ->
-    {ok, [notifier_event:target(), ...]} | {error, no_targets | token_store_disabled}.
+    {ok, [notifier_event:target(), ...]} | {error, resolve_error()}.
 resolve_targets(#{tokens := Direct, user_ids := UserIds, providers := Providers} = Event) ->
     StoreEnabled = notifier_token_store:enabled(),
-    Stored =
-        case StoreEnabled of
-            true -> lists:append([notifier_token_store:list(U, Providers) || U <- UserIds]);
-            false -> []
-        end,
-    Excluded = maps:get(exclude_device_ids, Event, []),
-    Kept = [T || T <- Stored, not lists:member(maps:get(device_id, T, undefined), Excluded)],
-    case dedupe(Direct ++ Kept) of
-        [] when UserIds =/= [], not StoreEnabled -> {error, token_store_disabled};
-        [] -> {error, no_targets};
-        Targets -> {ok, Targets}
+    case lookup_stored(StoreEnabled, UserIds, Providers) of
+        {error, _} ->
+            ?LOG_ERROR(#{what => token_store_unavailable, event_id => maps:get(id, Event, undefined)}),
+            {error, token_store_unavailable};
+        {ok, Stored} ->
+            Excluded = maps:get(exclude_device_ids, Event, []),
+            Kept = [T || T <- Stored, not lists:member(maps:get(device_id, T, undefined), Excluded)],
+            case dedupe(Direct ++ Kept) of
+                [] when UserIds =/= [], not StoreEnabled -> {error, token_store_disabled};
+                [] -> {error, no_targets};
+                Targets -> {ok, Targets}
+            end
+    end.
+
+%% One failed lookup fails the whole event: delivering to the rest would
+%% silently skip that user.
+lookup_stored(false, _UserIds, _Providers) ->
+    {ok, []};
+lookup_stored(true, UserIds, Providers) ->
+    lookup_each(UserIds, Providers, []).
+
+lookup_each([], _Providers, Acc) ->
+    {ok, lists:append(lists:reverse(Acc))};
+lookup_each([U | Rest], Providers, Acc) ->
+    case notifier_token_store:lookup(U, Providers) of
+        {ok, Targets} -> lookup_each(Rest, Providers, [Targets | Acc]);
+        {error, _} = Err -> Err
     end.
 
 %% @doc The status atom of an outcome, as reported by the HTTP API.
@@ -178,5 +206,4 @@ collect(Item, Ref, Pid, MRef, Deadline) ->
         {Item, {failed, timeout, sync_timeout}}
     end.
 
-redact(<<Prefix:8/binary, _/binary>>) -> <<Prefix/binary, "...">>;
-redact(Token) -> Token.
+redact(_) -> <<"***">>.

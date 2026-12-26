@@ -8,7 +8,7 @@ describe('validateEventForm', () => {
     expect(
       validateEventForm({
         type: 'notification',
-        payload: { tokens: tokenRecipient, notification: { title: 'Hi' } },
+        payload: { tokens: tokenRecipient, alert: { title: 'Hi' } },
         idError: 'Event ID too long',
       })
     ).toBe('Event ID too long')
@@ -16,7 +16,7 @@ describe('validateEventForm', () => {
     expect(
       validateEventForm({
         type: 'notification',
-        payload: { tokens: tokenRecipient, notification: { title: 'Hi' } },
+        payload: { tokens: tokenRecipient, alert: { title: 'Hi' } },
         ttlError: 'Invalid TTL',
       })
     ).toBe('Invalid TTL')
@@ -26,7 +26,7 @@ describe('validateEventForm', () => {
     expect(
       validateEventForm({
         type: 'notification',
-        payload: { notification: { title: 'Hi' } },
+        payload: { alert: { title: 'Hi' } },
       })
     ).toBe('Provide at least one device token or user_id/user_ids.')
   })
@@ -35,7 +35,7 @@ describe('validateEventForm', () => {
     expect(
       validateEventForm({
         type: 'notification',
-        payload: { tokens: tokenRecipient, notification: { title: 'Only title' } },
+        payload: { tokens: tokenRecipient, alert: { title: 'Only title' } },
       })
     ).toBeNull()
   })
@@ -44,7 +44,7 @@ describe('validateEventForm', () => {
     expect(
       validateEventForm({
         type: 'notification',
-        payload: { user_id: 'user-1', notification: { body: 'Only body' } },
+        payload: { user_id: 'user-1', alert: { body: 'Only body' } },
       })
     ).toBeNull()
   })
@@ -55,14 +55,14 @@ describe('validateEventForm', () => {
         type: 'notification',
         payload: { tokens: tokenRecipient },
       })
-    ).toBe('Visible notifications require at least a notification title or body.')
+    ).toBe('Visible notifications require at least an alert title or body.')
   })
 
-  it('allows data events without notification fields and rejects apns_voip on non-voip', () => {
+  it('allows data events without alert fields and rejects apns_voip on non-voip', () => {
     expect(
       validateEventForm({
         type: 'data',
-        payload: { tokens: tokenRecipient },
+        payload: { service: 'fcm', tokens: tokenRecipient, data: { action: 'sync' } },
       })
     ).toBeNull()
 
@@ -71,9 +71,27 @@ describe('validateEventForm', () => {
         type: 'notification',
         payload: {
           tokens: [{ token: 't1', platform: 'ios', provider: 'apns_voip' }],
-          notification: { title: 'Hi' },
+          alert: { title: 'Hi' },
         },
       })
     ).toBe('apns_voip provider is only supported for Incoming Call (VoIP) events.')
+  })
+
+  it('requires service for device-specific :device_id requests', () => {
+    expect(
+      validateEventForm({
+        type: 'notification',
+        deviceId: 'FCM_DEVICE_TOKEN',
+        payload: { alert: { title: 'Hi' } },
+      })
+    ).toBe('Device-specific requests (/v3/notification/:device_id) require a top-level service.')
+
+    expect(
+      validateEventForm({
+        type: 'notification',
+        deviceId: 'FCM_DEVICE_TOKEN',
+        payload: { service: 'fcm', alert: { title: 'Hi' } },
+      })
+    ).toBeNull()
   })
 })

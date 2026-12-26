@@ -148,11 +148,11 @@ export function ApiEndpointTesterPage({ endpointId }) {
         </div>
       ) : (
         <div className="grid items-start gap-6 lg:grid-cols-12">
-          <div className={activeEndpoint.id === 'POST /v1/events' ? 'lg:col-span-7' : 'lg:col-span-6'}>
-            {activeEndpoint.id === 'POST /v1/events' ? (
+          <div className={activeEndpoint.id === 'POST /v3/notification' ? 'lg:col-span-7' : 'lg:col-span-6'}>
+            {activeEndpoint.id === 'POST /v3/notification' ? (
               <EventsBuilderForm
                 executing={executing}
-                onExecute={({ payload, sync }) => runRequest(() => api.sendEvent(payload, { sync }))}
+                onExecute={({ payload, sync, deviceId }) => runRequest(() => api.sendEvent(payload, { sync, deviceId }))}
               />
             ) : null}
 
@@ -171,7 +171,7 @@ export function ApiEndpointTesterPage({ endpointId }) {
             ) : null}
           </div>
 
-          <div className={activeEndpoint.id === 'POST /v1/events' ? 'lg:col-span-5 lg:sticky lg:top-20' : 'lg:col-span-6'}>
+          <div className={activeEndpoint.id === 'POST /v3/notification' ? 'lg:col-span-5 lg:sticky lg:top-20' : 'lg:col-span-6'}>
             <ResponsePanel responseState={responseState} responseType={activeEndpoint.responseType} />
           </div>
         </div>

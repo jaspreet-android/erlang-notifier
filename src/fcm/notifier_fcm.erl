@@ -279,5 +279,4 @@ log_failure(Id, Token, Status, Result) ->
         response => response_body(Result)
     }).
 
-redact(<<Prefix:8/binary, _/binary>>) -> <<Prefix/binary, "...">>;
-redact(T) -> T.
+redact(_) -> <<"***">>.

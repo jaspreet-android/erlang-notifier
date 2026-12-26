@@ -4,6 +4,8 @@
 -include_lib("eunit/include/eunit.hrl").
 -include_lib("public_key/include/public_key.hrl").
 
+-export([log/2]).
+
 provider_jwt_verifies_test() ->
     Key = public_key:generate_key({namedCurve, secp256r1}),
     #'ECPrivateKey'{publicKey = Pub, parameters = Params} = Key,
@@ -47,3 +49,48 @@ payload_and_headers_test() ->
         },
         H
     ).
+
+failure_log_redacts_token_test() ->
+    Token = <<"0123456789abcdef0123456789abcdef">>,
+    {ok, E} = notifier_event:parse(#{
+        <<"id">> => <<"e-redact">>,
+        <<"type">> => <<"voip">>,
+        <<"user_id">> => <<"a">>,
+        <<"data">> => #{<<"call_id">> => <<"c1">>}
+    }),
+    Self = self(),
+    HandlerId = apns_redact_test_handler,
+    ok = logger:add_handler(
+        HandlerId,
+        notifier_apns_tests,
+        #{level => warning, config => #{pid => Self}}
+    ),
+    meck:new(notifier_apns_auth, [passthrough]),
+    meck:new(notifier_apns_http, [passthrough]),
+    meck:new(notifier_config, [passthrough]),
+    try
+        meck:expect(notifier_apns_auth, topic, fun() -> <<"com.example.app">> end),
+        meck:expect(notifier_apns_auth, get_token, fun() -> {ok, <<"jwt">>} end),
+        meck:expect(notifier_config, get, fun(apns_use_sandbox) -> true end),
+        meck:expect(notifier_apns_http, post, fun(_, _, _, _) ->
+            {ok, {400, [], <<"{\"reason\":\"BadDeviceToken\"}">>}}
+        end),
+        Result = notifier_apns:send(E, #{token => Token, provider => apns_voip, platform => <<"ios">>}),
+        ?assertEqual({dead, invalid_token, <<"BadDeviceToken">>}, Result),
+        receive
+            {apns_log, Report} ->
+                ?assertEqual(<<"***">>, maps:get(token, Report))
+        after 1000 ->
+            ?assert(false)
+        end
+    after
+        meck:unload(notifier_config),
+        meck:unload(notifier_apns_http),
+        meck:unload(notifier_apns_auth),
+        logger:remove_handler(HandlerId)
+    end.
+
+log(#{msg := {report, #{what := apns_send_failed} = Report}}, #{config := #{pid := Pid}}) ->
+    Pid ! {apns_log, Report};
+log(_, _) ->
+    ok.

@@ -1,6 +1,11 @@
 _build
 .git
 .env
+*.env.local
 secrets
 *.p8
 *service-account*.json
+*firebase-adminsdk*.json
+config/sys.local.config
+*.local.config
+examples/otp_app/config/sys.config

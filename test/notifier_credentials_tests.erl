@@ -34,7 +34,11 @@ cleanup(#{dir := Dir, level := Level}) ->
     [application:unset_env(erlang_notifier, K) || K <- ?ENV_KEYS],
     file:del_dir_r(Dir),
     logger:set_primary_config(level, Level),
-    catch meck:unload(notifier_httpc),
+    try
+        meck:unload(notifier_httpc)
+    catch
+        _:_ -> ok
+    end,
     ok.
 
 with_fixture(Tests) ->

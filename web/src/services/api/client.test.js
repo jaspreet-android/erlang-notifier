@@ -18,7 +18,7 @@ describe('isCrossOriginUrl', () => {
     vi.stubGlobal('window', { location: { origin: 'http://localhost:5174' } })
 
     expect(isCrossOriginUrl('')).toBe(false)
-    expect(isCrossOriginUrl('/v1/events')).toBe(false)
+    expect(isCrossOriginUrl('/v3/notification')).toBe(false)
     expect(isCrossOriginUrl('http://localhost:5174')).toBe(false)
     expect(isCrossOriginUrl('http://localhost:5174/health')).toBe(false)
     expect(isCrossOriginUrl('http://localhost:8081')).toBe(true)
@@ -30,12 +30,12 @@ describe('isCrossOriginUrl', () => {
 describe('buildUrl', () => {
   it('builds relative URLs when baseUrl is empty', () => {
     expect(buildUrl('', '/health')).toBe('/health')
-    expect(buildUrl('', 'v1/events')).toBe('/v1/events')
+    expect(buildUrl('', 'v3/notification')).toBe('/v3/notification')
   })
 
   it('combines baseUrl, path, and query parameters', () => {
-    expect(buildUrl('http://localhost:8080/', 'v1/events', { sync: 'true' })).toBe(
-      'http://localhost:8080/v1/events?sync=true'
+    expect(buildUrl('http://localhost:8080/', 'v3/notification', { sync: 'true' })).toBe(
+      'http://localhost:8080/v3/notification?sync=true'
     )
   })
 
@@ -71,14 +71,14 @@ describe('apiRequest', () => {
       baseUrl: 'http://localhost:8080',
       apiKey: 'secret-key',
       method: 'POST',
-      path: '/v1/events',
+      path: '/v3/notification',
       query: { sync: 'true' },
       body: { type: 'data' },
     })
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe('http://localhost:8080/v1/events?sync=true')
+    expect(url).toBe('http://localhost:8080/v3/notification?sync=true')
     expect(init.headers.authorization).toBe('Bearer secret-key')
     expect(init.headers['content-type']).toBe('application/json')
     expect(res.data).toEqual({ status: 'ok' })
@@ -247,13 +247,13 @@ describe('createApiClient', () => {
 
     let settled = false
     const promise = client
-      .sendEvent({ type: 'notification', notification: { title: 'Hi' } }, { sync: true })
+      .sendEvent({ service: 'fcm', alert: { title: 'Hi' } }, { sync: true })
       .catch((err) => {
         settled = true
         return err
       })
 
-    expect(fetchMock).toHaveBeenCalledWith('/v1/events?sync=true', expect.any(Object))
+    expect(fetchMock).toHaveBeenCalledWith('/v3/notification?sync=true', expect.any(Object))
     await vi.advanceTimersByTimeAsync(5000)
     expect(settled).toBe(false)
 

@@ -28,7 +28,7 @@
 
 -include("notifier.hrl").
 
--export([upsert/1, list/2, delete/1, delete_for_user/2, mark_success/1]).
+-export([upsert/1, list/2, lookup/2, delete/1, delete_for_user/2, mark_success/1]).
 
 -spec upsert(notifier_token_store:registration()) -> ok | {error, term()}.
 upsert(#{user_id := User, token := Token, provider := Provider} = Reg) ->
@@ -80,27 +80,74 @@ upsert(#{user_id := User, token := Token, provider := Provider} = Reg) ->
         {error, Reason} -> {error, Reason}
     end.
 
+%% @doc Like {@link lookup/2} but a database failure reads as "no tokens".
+%% Kept for compatibility; delivery uses `lookup/2' so a failure is never
+%% mistaken for a user without devices.
 -spec list(binary(), [notifier_event:provider()]) -> [notifier_event:target()].
 list(User, Providers) ->
+    case lookup(User, Providers) of
+        {ok, Targets} -> Targets;
+        {error, _} -> []
+    end.
+
+%% @doc The user's tokens, or `{error, Reason}' when the database could not
+%% answer (query error, pool checkout timeout, connection exit).
+-spec lookup(binary(), [notifier_event:provider()]) -> {ok, [notifier_event:target()]} | {error, term()}.
+lookup(User, Providers) ->
     Limit = notifier_config:get(tokens_per_user_limit),
     SQL =
         "SELECT token, provider, platform, device_id FROM device_tokens "
         "WHERE user_id = $1 AND provider = ANY($2::text[]) "
         "ORDER BY updated_at DESC LIMIT $3",
-    case rdbms:sql_query(SQL, [User, [atom_to_binary(P) || P <- Providers], Limit + 1]) of
-        {selected, Rows} ->
-            case length(Rows) > Limit of
-                true -> ?LOG_WARNING(#{what => tokens_truncated, user_id => User, limit => Limit});
-                false -> ok
-            end,
-            [
-                #{token => T, provider => binary_to_existing_atom(P), platform => Pl, device_id => undef(D)}
-             || {T, P, Pl, D} <- lists:sublist(Rows, Limit)
-            ];
+    Result =
+        try
+            rdbms:sql_query(SQL, [User, [atom_to_binary(P) || P <- Providers], Limit + 1])
+        catch
+            Class:Why -> {error, {caught, Class, Why}}
+        end,
+    case Result of
+        {selected, Rows} when is_list(Rows) ->
+            case rows_to_targets(Rows, Limit) of
+                {ok, Targets} ->
+                    case length(Rows) > Limit of
+                        true -> ?LOG_WARNING(#{what => tokens_truncated, user_id => User, limit => Limit});
+                        false -> ok
+                    end,
+                    {ok, Targets};
+                {error, Kind} ->
+                    lookup_failed(User, Kind)
+            end;
         {error, Reason} ->
-            ?LOG_ERROR(#{what => token_lookup_failed, user_id => User, reason => Reason}),
-            []
+            lookup_failed(User, error_kind(Reason));
+        _Other ->
+            %% Never inspect or log an unexpected result: it may hold row data.
+            lookup_failed(User, unexpected_result)
     end.
+
+%% Only a short reason kind is logged and returned. Raw driver errors, exit
+%% reasons and stacktraces can embed the SQL, its parameters (user ids, tokens)
+%% or connection details.
+lookup_failed(User, Kind) ->
+    ?LOG_ERROR(#{what => token_lookup_failed, user_id => User, reason => Kind}),
+    {error, Kind}.
+
+rows_to_targets(Rows, Limit) ->
+    try
+        {ok, [
+            #{token => T, provider => binary_to_existing_atom(P), platform => Pl, device_id => undef(D)}
+         || {T, P, Pl, D} <- lists:sublist(Rows, Limit)
+        ]}
+    catch
+        _:_ -> {error, malformed_rows}
+    end.
+
+error_kind({caught, Class, Why}) ->
+    {Class, error_kind(Why)};
+error_kind(Reason) when is_atom(Reason) -> Reason;
+error_kind(Reason) when is_tuple(Reason), tuple_size(Reason) > 0, is_atom(element(1, Reason)) ->
+    element(1, Reason);
+error_kind(_) ->
+    unknown.
 
 %% @doc Remove a dead token everywhere (best effort).
 -spec delete(binary()) -> ok.

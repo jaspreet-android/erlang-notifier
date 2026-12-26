@@ -92,17 +92,17 @@ attempt(#{id := Id} = Event, #{token := Token} = Target, Topic, Body, N, Reauthe
                     notifier_apns_auth:invalidate(),
                     attempt(Event, Target, Topic, Body, N, true);
                 reauth ->
-                    log_failure(Id, Token, auth_error, Result),
+                    log_failure(Id, auth_error, Result),
                     {failed, auth_error, reason(Result)};
                 {retry, Status} when N < ?MAX_ATTEMPTS ->
-                    log_failure(Id, Token, Status, Result),
+                    log_failure(Id, Status, Result),
                     timer:sleep(?BACKOFF_MS * N),
                     attempt(Event, Target, Topic, Body, N + 1, Reauthed);
                 {retry, Status} ->
-                    log_failure(Id, Token, Status, Result),
+                    log_failure(Id, Status, Result),
                     {failed, Status, reason(Result)};
                 {Kind, Status} ->
-                    log_failure(Id, Token, Status, Result),
+                    log_failure(Id, Status, Result),
                     {Kind, Status, reason(Result)}
             end;
         {error, not_configured} ->
@@ -153,14 +153,11 @@ host() ->
         false -> "api.push.apple.com"
     end.
 
-log_failure(Id, Token, Status, Result) ->
+log_failure(Id, Status, Result) ->
     ?LOG_WARNING(#{
         what => apns_send_failed,
         event_id => Id,
         status => Status,
-        token => redact(Token),
+        token => <<"***">>,
         response => reason(Result)
     }).
-
-redact(<<Prefix:8/binary, _/binary>>) -> <<Prefix/binary, "...">>;
-redact(T) -> T.

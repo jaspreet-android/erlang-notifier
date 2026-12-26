@@ -9,7 +9,8 @@
 
 %%% @doc
 %%% The notification event: one schema shared by the REST API
-%%% (`POST /v1/events') and the RabbitMQ consumer.
+%%% (`POST /v3/notification' and `POST /v3/notification/:device_id',
+%%% normalized by {@link notifier_notification_handler}) and the RabbitMQ consumer.
 %%%
 %%% ```
 %%% {

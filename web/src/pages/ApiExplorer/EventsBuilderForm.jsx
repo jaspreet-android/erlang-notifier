@@ -81,15 +81,23 @@ export function EventsBuilderForm({ executing, onExecute }) {
   // Additional data key-value pairs
   const [dataRows, setDataRows] = useState([{ key: '', value: '' }])
 
-  // Request options
+  // Target route mode & request options
+  const [service, setService] = useState('fcm')
+  const [deviceId, setDeviceId] = useState('')
+  const [badge, setBadge] = useState('')
+  const [sound, setSound] = useState('')
   const [sync, setSync] = useState(true)
   const [validationError, setValidationError] = useState(null)
 
   function applyPreset(presetKey) {
     const p = PRESETS[presetKey]
     setType(p.type)
+    setService(p.type === 'voip' ? '' : 'fcm')
+    setDeviceId('')
     setTitle(p.title)
     setBody(p.body)
+    setBadge('')
+    setSound('')
     setCallerName(p.callerName)
     setCallId(p.callId)
     setRecipients(p.recipients.map((r) => ({ ...r })))
@@ -103,6 +111,7 @@ export function EventsBuilderForm({ executing, onExecute }) {
     setType(nextType)
     setValidationError(null)
     if (nextType !== 'voip') {
+      if (service === 'apns_voip') setService('fcm')
       setRecipients((prev) =>
         prev.map((r) => (r.provider === 'apns_voip' ? { ...r, provider: 'fcm' } : r))
       )
@@ -137,8 +146,14 @@ export function EventsBuilderForm({ executing, onExecute }) {
     setDataRows((prev) => (prev.length <= 1 ? [{ key: '', value: '' }] : prev.filter((_, idx) => idx !== index)))
   }
 
+  const trimmedDeviceId = deviceId.trim()
+  const isDeviceSpecific = Boolean(trimmedDeviceId)
+
   const { payload, idError, ttlError } = useMemo(() => {
-    const obj = { type }
+    const obj = {}
+    if (service) obj.service = service
+    if (type !== 'notification' || !isDeviceSpecific) obj.type = type
+
     let idErr = null
     if (eventId.trim()) {
       const trimmedId = eventId.trim()
@@ -149,22 +164,29 @@ export function EventsBuilderForm({ executing, onExecute }) {
       }
     }
 
-    const parsedUserIds = userIdsText
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-    if (parsedUserIds.length === 1) {
-      obj.user_id = parsedUserIds[0]
-    } else if (parsedUserIds.length > 1) {
-      obj.user_ids = parsedUserIds
+    if (!isDeviceSpecific) {
+      const parsedUserIds = userIdsText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+      if (parsedUserIds.length === 1) {
+        obj.user_id = parsedUserIds[0]
+      } else if (parsedUserIds.length > 1) {
+        obj.user_ids = parsedUserIds
+      }
     }
 
-    // Build notification object for notification and voip types
+    // Build canonical alert object for notification and voip types
     if (type === 'notification' || type === 'voip') {
-      const notif = {}
-      if (title.trim()) notif.title = title.trim()
-      if (body.trim()) notif.body = body.trim()
-      if (Object.keys(notif).length > 0) obj.notification = notif
+      const alert = {}
+      if (title.trim()) alert.title = title.trim()
+      if (body.trim()) alert.body = body.trim()
+      if (sound.trim()) alert.sound = sound.trim()
+      if (badge.trim() !== '') {
+        const b = Number(badge)
+        if (Number.isInteger(b) && b >= 0) alert.badge = b
+      }
+      if (Object.keys(alert).length > 0) obj.alert = alert
     }
 
     // Build data object preserving string values
@@ -183,39 +205,43 @@ export function EventsBuilderForm({ executing, onExecute }) {
       obj.data = dataObj
     }
 
-    // Build tokens array
-    const validTokens = recipients
-      .filter((r) => r.token.trim())
-      .map((r) => ({
-        platform: r.platform,
-        provider: r.provider,
-        token: r.token.trim(),
-      }))
-    if (validTokens.length > 0) {
-      obj.tokens = validTokens
+    if (!isDeviceSpecific) {
+      // Build tokens array
+      const validTokens = recipients
+        .filter((r) => r.token.trim())
+        .map((r) => ({
+          platform: r.platform,
+          provider: r.provider,
+          token: r.token.trim(),
+        }))
+      if (validTokens.length > 0) {
+        obj.tokens = validTokens
+      }
     }
 
     if (priority !== 'high') obj.priority = priority
     if (ttl.trim() !== '') {
       const t = Number(ttl)
       if (!Number.isInteger(t) || t < 0 || t > 2419200) {
-        return { payload: obj, idError: idErr, ttlError: 'TTL must be an integer between 0 and 2419200 seconds.' }
+        return { payload: obj, idError: idErr, ttlError: 'time_to_live must be an integer between 0 and 2419200 seconds.' }
       }
-      obj.ttl = t
+      obj.time_to_live = t
     }
     if (collapseKey.trim()) obj.collapse_key = collapseKey.trim()
 
-    const excluded = excludeDeviceIdsText
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-    if (excluded.length > 0) obj.exclude_device_ids = excluded
+    if (!isDeviceSpecific) {
+      const excluded = excludeDeviceIdsText
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+      if (excluded.length > 0) obj.exclude_device_ids = excluded
+    }
 
     return { payload: obj, idError: idErr, ttlError: null }
-  }, [type, eventId, userIdsText, title, body, callerName, callId, dataRows, recipients, priority, ttl, collapseKey, excludeDeviceIdsText])
+  }, [service, isDeviceSpecific, type, eventId, userIdsText, title, body, badge, sound, callerName, callId, dataRows, recipients, priority, ttl, collapseKey, excludeDeviceIdsText])
 
   function validate() {
-    return validateEventForm({ type, payload, idError, ttlError })
+    return validateEventForm({ type, payload, deviceId: trimmedDeviceId, idError, ttlError })
   }
 
   async function handleSubmit(e) {
@@ -223,7 +249,7 @@ export function EventsBuilderForm({ executing, onExecute }) {
     const err = validate()
     setValidationError(err)
     if (err) return
-    await onExecute({ payload, sync })
+    await onExecute({ payload, sync, deviceId: trimmedDeviceId })
   }
 
   return (
@@ -322,13 +348,13 @@ export function EventsBuilderForm({ executing, onExecute }) {
             </div>
           ) : null}
 
-          {/* Visible Notification Fields */}
+          {/* Visible Alert Fields */}
           {type === 'notification' ? (
             <div className="space-y-4 rounded-lg border border-slate-200 bg-slate-50/70 p-4">
-              <div className="text-xs font-semibold text-slate-700">Notification Content</div>
+              <div className="text-xs font-semibold text-slate-700">Alert Content (alert)</div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <Label htmlFor="notif-title" hint="Title or body required">Notification Title</Label>
+                  <Label htmlFor="notif-title" hint="Title or body required">Alert Title</Label>
                   <Input
                     id="notif-title"
                     placeholder="Hello"
@@ -337,7 +363,7 @@ export function EventsBuilderForm({ executing, onExecute }) {
                   />
                 </div>
                 <div>
-                  <Label htmlFor="notif-body" hint="Title or body required">Notification Body</Label>
+                  <Label htmlFor="notif-body" hint="Title or body required">Alert Body</Label>
                   <Input
                     id="notif-body"
                     placeholder="You have a new message"
@@ -345,12 +371,52 @@ export function EventsBuilderForm({ executing, onExecute }) {
                     onChange={(e) => setBody(e.target.value)}
                   />
                 </div>
+                <div>
+                  <Label htmlFor="notif-badge" hint="Optional integer >= 0">Badge</Label>
+                  <Input
+                    id="notif-badge"
+                    type="number"
+                    min="0"
+                    placeholder="1"
+                    value={badge}
+                    onChange={(e) => setBadge(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="notif-sound" hint="Optional">Sound</Label>
+                  <Input
+                    id="notif-sound"
+                    placeholder="default"
+                    value={sound}
+                    onChange={(e) => setSound(e.target.value)}
+                  />
+                </div>
               </div>
             </div>
           ) : null}
 
           {/* Delivery Options */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <Label htmlFor="ev-service">Service</Label>
+              <Select id="ev-service" value={service} onChange={(e) => setService(e.target.value)}>
+                <option value="">Per-target (mixed providers)</option>
+                {PROVIDERS.map((p) => (
+                  <option key={p} value={p} disabled={p === 'apns_voip' && type !== 'voip'}>
+                    {p}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="ev-device-id" hint="Optional :device_id route">Device Token Path</Label>
+              <Input
+                id="ev-device-id"
+                placeholder="Leave empty for /v3/notification"
+                value={deviceId}
+                onChange={(e) => setDeviceId(e.target.value)}
+              />
+            </div>
             <div>
               <Label htmlFor="ev-priority">Priority</Label>
               <Select id="ev-priority" value={priority} onChange={(e) => setPriority(e.target.value)}>
@@ -362,7 +428,7 @@ export function EventsBuilderForm({ executing, onExecute }) {
               </Select>
             </div>
             <div>
-              <Label htmlFor="ev-ttl" hint="0..2419200s">TTL (seconds)</Label>
+              <Label htmlFor="ev-ttl" hint="0..2419200s">Time to Live (time_to_live)</Label>
               <Input
                 id="ev-ttl"
                 type="number"
@@ -564,7 +630,9 @@ export function EventsBuilderForm({ executing, onExecute }) {
           <div className="flex justify-end">
             <Button type="submit" disabled={executing}>
               <Play className="h-4 w-4" />
-              {executing ? 'Executing…' : 'Execute POST /v1/events'}
+              {executing
+                ? 'Executing…'
+                : `Execute POST ${deviceId.trim() ? `/v3/notification/${deviceId.trim()}` : '/v3/notification'}`}
             </Button>
           </div>
         </CardContent>
@@ -575,7 +643,13 @@ export function EventsBuilderForm({ executing, onExecute }) {
         <CardHeader>
           <CardTitle>Generated JSON Preview</CardTitle>
           <CardDescription>
-            Read-only payload for <code className="font-mono">POST /v1/events{sync ? '?sync=true' : ''}</code>
+            Read-only payload for{' '}
+            <code className="font-mono">
+              POST{' '}
+              {deviceId.trim()
+                ? `/v3/notification/${deviceId.trim()}`
+                : `/v3/notification${sync ? '?sync=true' : ''}`}
+            </code>
           </CardDescription>
         </CardHeader>
         <CardContent>

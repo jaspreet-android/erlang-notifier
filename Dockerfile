@@ -6,7 +6,7 @@ RUN rebar3 get-deps && rebar3 as prod compile --deps_only
 COPY . .
 RUN rebar3 as prod release
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates libssl3 libncurses6 curl \
  && rm -rf /var/lib/apt/lists/* \

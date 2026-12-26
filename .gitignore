@@ -11,11 +11,12 @@ doc/
 .env
 *.env.local
 
-# Credentials: never commit these.
+# Credentials and local config: never commit these.
 *.p8
 *service-account*.json
 *firebase-adminsdk*.json
 secrets/
+config/sys.local.config
 
 .idea/
 .vscode/

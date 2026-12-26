@@ -75,7 +75,11 @@ handle_info(_Info, S) ->
     {noreply, S}.
 
 terminate(_Reason, #{conn := Conn}) when is_pid(Conn) ->
-    catch amqp_connection:close(Conn),
+    try
+        amqp_connection:close(Conn)
+    catch
+        _:_ -> ok
+    end,
     ok;
 terminate(_Reason, _S) ->
     ok.

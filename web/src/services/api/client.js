@@ -182,17 +182,20 @@ export function createApiClient(getConfig) {
       return apiRequest({ baseUrl, method: 'GET', path: '/metrics', timeoutMs, responseType: 'text' })
     },
 
-    sendEvent(payload, { sync = false } = {}) {
+    sendEvent(payload, { sync = false, deviceId = '' } = {}) {
       const { baseUrl, apiKey, timeoutMs } = cfg()
+      const trimmedDeviceId = deviceId ? String(deviceId).trim() : ''
+      const path = trimmedDeviceId ? `/v3/notification/${encodeURIComponent(trimmedDeviceId)}` : '/v3/notification'
+      const isSync = Boolean(trimmedDeviceId) || Boolean(sync)
       return apiRequest({
         baseUrl,
         apiKey,
         method: 'POST',
-        path: '/v1/events',
-        query: sync ? { sync: 'true' } : undefined,
+        path,
+        query: !trimmedDeviceId && sync ? { sync: 'true' } : undefined,
         body: payload,
         // Backend SYNC_TIMEOUT_MS is 30000 ms
-        timeoutMs: sync ? Math.max(timeoutMs, 35000) : timeoutMs,
+        timeoutMs: isSync ? Math.max(timeoutMs, 35000) : timeoutMs,
       })
     },
 
@@ -231,7 +234,10 @@ export function createApiClient(getConfig) {
         headers,
         body,
         responseType,
-        timeoutMs: path.includes('/v1/events') && query?.sync ? Math.max(timeoutMs, 35000) : timeoutMs,
+        timeoutMs:
+          path.includes('/v3/notification/') || (path.includes('/v3/notification') && query?.sync)
+            ? Math.max(timeoutMs, 35000)
+            : timeoutMs,
       })
     },
   }

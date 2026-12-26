@@ -17,6 +17,10 @@
 
 -export([init/2, trails/0]).
 
+-ifdef(TEST).
+-export([xmpp_status/0]).
+-endif.
+
 trails() ->
     Meta = #{
         get => #{
@@ -36,7 +40,8 @@ init(Req, State) ->
                 true -> postgres;
                 false -> disabled
             end,
-        amqp => amqp_status()
+        amqp => amqp_status(),
+        xmpp => xmpp_status()
     },
     {ok, notifier_api:reply(200, #{status => ok, components => Components}, Req), State}.
 
@@ -51,5 +56,24 @@ amqp_status() ->
             case notifier_amqp_conn:connected() of
                 true -> connected;
                 false -> disconnected
+            end
+    end.
+
+xmpp_status() ->
+    case notifier_config:xmpp_enabled() of
+        false ->
+            disabled;
+        true ->
+            case notifier_xmpp_component:status() of
+                %% No component process: the keeper is waiting to restart
+                %% it, or has not yet seen it exit (`restarting'), or is
+                %% itself gone (`down').
+                down ->
+                    case notifier_xmpp_keeper:status() of
+                        down -> down;
+                        _ -> restarting
+                    end;
+                Status ->
+                    Status
             end
     end.
